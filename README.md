@@ -1,5 +1,5 @@
 # Drive-Thru AI Performance Dashboard (synthetic data)
-
+![Dashboard screenshot](screenshot.png)
 Portfolio project analysing how a voice AI drive-thru system performs across 10 stores over 6 weeks.
 **All data is simulated.** It is not from Presto or any other company.
 
