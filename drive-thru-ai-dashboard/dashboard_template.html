@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drive-Thru AI Performance</title>
+<style>
+:root{--bg:#f9f9f7;--card:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--grid:#e1e0d9;--s1:#2a78d6;--s2:#eb6834;--border:rgba(11,11,11,.1)}
+@media(prefers-color-scheme:dark){:root{--bg:#0d0d0d;--card:#1a1a19;--ink:#fff;--ink2:#c3c2b7;--grid:#2c2c2a;--s1:#3987e5;--s2:#d95926;--border:rgba(255,255,255,.1)}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif;padding:20px 16px}
+main{max-width:1100px;margin:auto}h1{margin:0 0 4px;font-size:22px}h2{font-size:15px;margin:0 0 4px}p{color:var(--ink2);margin:0 0 10px}
+.filters{display:flex;gap:16px;flex-wrap:wrap;margin:14px 0}select{font:inherit;padding:5px 8px;background:var(--card);color:var(--ink);border:1px solid var(--border);border-radius:6px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:12px;margin-top:12px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;min-width:0}.tile b{display:block;font-size:28px;margin-top:4px}.tile span{color:var(--ink2)}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--ink2);font-size:12px}
+.legend span{margin-right:14px;color:var(--ink2)}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--grid);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--ink2);font-weight:500}
+#tip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:12px;white-space:pre}
+</style></head><body><main>
+<h1>Drive-Thru AI Performance</h1>
+<p><strong>Synthetic data</strong> for a portfolio project. Not from any real company or restaurant.</p>
+<div class="filters"><label>Store <select id="store"></select></label><label>Week <select id="week"></select></label></div>
+<div class="tiles" id="tiles"></div>
+<div class="grid">
+<section class="card"><h2>Daily Non-Intervention Rate</h2><p>Share of AI orders with no staff step-in</p><div id="trend"></div></section>
+<section class="card"><h2>NIR by menu board time</h2><p>Compare all orders with orders that had no logged error</p><div class="legend"><span><i style="background:var(--s1)"></i>All AI orders</span><span><i style="background:var(--s2)"></i>Error-free only</span></div><div id="mbt"></div></section>
+<section class="card"><h2>What to fix first</h2><p>Staff interventions above the error-free baseline</p><div id="errs"></div></section>
+<section class="card"><h2>Error detail</h2><p>Extra time is versus error-free orders in this view</p><div class="scroll" id="errtable"></div></section>
+</div>
+<section class="card" style="margin-top:12px"><h2>Stores, lowest NIR first</h2><p>Follows the week filter. Select a row to filter by that store.</p><div class="scroll" id="stores"></div></section>
+</main><div id="tip"></div>
+<script>
+const D=__DATA__;
+const R=D.rows.map(a=>({d:a[0],s:a[1],ai:a[2],e:a[3],i:a[4],m:a[5],o:a[6],a:a[7]}));
+const $=id=>document.getElementById(id),sum=(a,f)=>a.reduce((t,r)=>t+f(r),0),div=(a,b)=>b?a/b:null;
+const pc=v=>v==null?"–":(100*v).toFixed(1)+"%",sec=v=>v==null?"–":v.toFixed(1)+" s",sname=n=>"Store "+String(n).padStart(2,"0");
+function k(rows){const ai=rows.filter(r=>r.ai);return{n:rows.length,ar:div(ai.length,rows.length),nir:div(ai.length-sum(ai,r=>r.i),ai.length),mbt:div(sum(ai,r=>r.m),ai.length),up:div(sum(ai,r=>r.a),sum(ai,r=>r.o))}}
+$("store").innerHTML='<option value="0">All stores</option>'+[...Array(10)].map((_,i)=>`<option value="${i+1}">${sname(i+1)}</option>`).join("");
+$("week").innerHTML='<option value="0">All 6 weeks</option>'+[...Array(6)].map((_,i)=>`<option value="${i+1}">Week ${i+1} (from ${D.dates[i*7]})</option>`).join("");
+const svg=(h,body)=>`<svg viewBox="0 0 480 ${h}" role="img">${body}</svg>`;
+const grid=(y,lo,hi)=>[0,.25,.5,.75,1].map(f=>{const v=lo+f*(hi-lo);return`<line x1="40" x2="475" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="34" y="${y(v)+4}" text-anchor="end">${Math.round(v)}%</text>`}).join("");
+function render(){
+ const s=+$("store").value,w=+$("week").value,wk=R.filter(r=>!w||Math.floor(r.d/7)===w-1),F=wk.filter(r=>!s||r.s===s),K=k(F);
+ $("tiles").innerHTML=[["Non-Intervention Rate",pc(K.nir)],["Automation Rate",pc(K.ar)],["Avg Menu Board Time (AI)",sec(K.mbt)],["Upsell acceptance",pc(K.up)],["Orders",K.n.toLocaleString()]].map(t=>`<div class="card tile"><span>${t[0]}</span><b>${t[1]}</b></div>`).join("");
+ const days=[...new Set(F.map(r=>r.d))].sort((a,b)=>a-b).map(d=>({d,...k(F.filter(r=>r.d===d))}));
+ const lo=Math.max(0,Math.floor((Math.min(...days.map(d=>d.nir*100))-5)/20)*20);
+ let x=i=>46+i*423/Math.max(1,days.length-1),y=v=>200-(v-lo)/(100-lo)*185;
+ $("trend").innerHTML=svg(225,grid(y,lo,100)+`<polyline fill="none" stroke="var(--s1)" stroke-width="2" points="${days.map((d,i)=>x(i)+","+y(d.nir*100)).join(" ")}"/>`+days.map((d,i)=>`<circle cx="${x(i)}" cy="${y(d.nir*100)}" r="3" fill="var(--s1)"/><rect x="${x(i)-5}" y="10" width="10" height="195" fill="transparent" data-t="${D.dates[d.d]}\nNIR ${pc(d.nir)} · ${d.n} orders"/>`).join("")+`<text x="40" y="220">${D.dates[days[0].d]}</text><text x="475" y="220" text-anchor="end">${D.dates[days.at(-1).d]}</text>`);
+ const ai=F.filter(r=>r.ai),clean=ai.filter(r=>!r.e);y=v=>200-v/100*180;
+ $("mbt").innerHTML=svg(225,grid(y,0,100)+[["Under 60 s",0,60],["60–79 s",60,80],["80–99 s",80,100],["100 s +",100,1e9]].map((b,i)=>[ai,clean].map((set,j)=>{const g=set.filter(r=>r.m>=b[1]&&r.m<b[2]),v=k(g).nir;if(v==null)return"";const X=62+i*106+j*36,Y=y(v*100);return`<path d="M${X} 200V${Y+4}q0-4 4-4h26q4 0 4 4V200Z" fill="var(--s${j+1})" data-t="${b[0]}, ${j?"error-free":"all AI orders"}\nNIR ${pc(v)} · ${g.length} orders"/><text x="${X+17}" y="${Y-5}" text-anchor="middle">${Math.round(v*100)}</text>`}).join("")+`<text x="${97+i*106}" y="220" text-anchor="middle">${b[0]}</text>`).join(""));
+ const bi=div(sum(clean,r=>r.i),clean.length)||0,bm=k(clean).mbt;
+ const E=[1,2,3,4].map(c=>{const g=ai.filter(r=>r.e===c);return{name:D.errors[c],n:g.length,rate:div(sum(g,r=>r.i),g.length),extra:sum(g,r=>r.i)-bi*g.length,secs:g.length?k(g).mbt-bm:null}}).sort((a,b)=>b.extra-a.extra);
+ const max=Math.max(1,...E.map(e=>e.extra));
+ $("errs").innerHTML=svg(180,E.map((e,i)=>{const W=Math.max(1,e.extra/max*290),Y=12+i*42;return`<text x="0" y="${Y+15}">${e.name}</text><rect x="120" y="${Y}" width="${W}" height="22" rx="4" fill="var(--s1)" data-t="${e.name}\n${e.n} orders with this error\n${Math.round(e.extra)} extra interventions"/><text x="${128+W}" y="${Y+15}">${Math.round(e.extra)}</text>`}).join(""));
+ $("errtable").innerHTML="<table><tr><th>Error type</th><th>Orders</th><th>Intervention rate</th><th>Extra MBT</th></tr>"+E.map(e=>`<tr><td>${e.name}</td><td>${e.n}</td><td>${pc(e.rate)}</td><td>${sec(e.secs)}</td></tr>`).join("")+"</table>";
+ const S=[...Array(10)].map((_,i)=>{const g=wk.filter(r=>r.s===i+1),c=[1,2,3,4].map(e=>g.filter(r=>r.e===e).length),m=c.indexOf(Math.max(...c));return{id:i+1,...k(g),top:`${D.errors[m+1]} (${c[m]})`}}).sort((a,b)=>a.nir-b.nir);
+ $("stores").innerHTML="<table><tr><th>Store</th><th>NIR</th><th>MBT</th><th>Automation</th><th>Upsell</th><th>Most frequent error</th></tr>"+S.map(r=>`<tr data-s="${r.id}" tabindex="0" style="cursor:pointer;${r.id===s?"font-weight:700":""}"><td>${sname(r.id)}</td><td>${pc(r.nir)}</td><td>${sec(r.mbt)}</td><td>${pc(r.ar)}</td><td>${pc(r.up)}</td><td>${r.top}</td></tr>`).join("")+"</table>";
+}
+$("store").onchange=$("week").onchange=render;
+const pick=e=>{const t=e.target.closest("tr[data-s]");if(t){$("store").value=t.dataset.s;render()}};
+$("stores").onclick=pick;$("stores").onkeydown=e=>{if(e.key==="Enter")pick(e)};
+document.onpointermove=e=>{const t=e.target.dataset&&e.target.dataset.t,T=$("tip");T.style.display=t?"block":"none";if(t){T.textContent=t;T.style.left=Math.min(e.clientX+12,innerWidth-T.offsetWidth-6)+"px";T.style.top=e.clientY+12+"px"}};
+render();
+</script></body></html>
